@@ -7,86 +7,26 @@
 | 层 | 技术 |
 |---|---|
 | 后端 | JDK 21 · Spring Boot 4.0.10 · Spring AI 2.0.3 |
-| 接口文档 | springdoc-openapi 3.0.3（Swagger UI） |
-| 前端 | Vite · React 19 · TypeScript · Ant Design 6 |
+| 接口文档 | springdoc-openapi（Swagger UI） |
+| 前端 | Vite · React · TypeScript · Ant Design |
 | 模型 | DeepSeek（经 OpenAI 协议接入） |
 
-## 演示功能
+## 项目内容
 
-**Chat Model**
+- **ChatClient 基础**：同步调用与流式调用、模型参数（温度、最大 token）、调用失败的异常分类与自动重试
+- **Prompt 管理**：系统消息与用户消息、`.st` 模板文件与占位符、消息对象与多消息结构
+- **结构化输出**：把回答直接转换成 Java 对象（单对象与泛型列表）
+- **前端演示页**：为上述能力提供可视化对比页面，直观看到参数与实际回答的差异
 
-- `GET /chat/text`：同步调用，等完整回答一次性返回
-- `GET /chat/stream`：流式调用（SSE），首字响应快
-- `GET /chat/options`：用 `ChatOptions` 按请求覆盖 temperature / maxTokens
-- `GET /chat/fail?type=ok|bad-model|bad-url`：4xx 快速失败 vs 网络错误自动重试，返回实际重试次数
-
-**Prompt 管理**
-
-- `GET /chat/prompt/textPrompt`：系统消息模板（`prompts/system-message.st`）
-- `GET /chat/prompt/jsonPrompt`：模板含 JSON，换分隔符避免 `{}` 冲突
-- `GET /chat/prompt/promptTemplate`：`PromptTemplate` 直接创建 Prompt
-- `GET /chat/prompt/userTemplate`：用户消息模板（`prompts/user-message.st`）
-- `GET /chat/prompt/messages`：`Message` 对象与多条消息
-
-**结构化输出**
-
-- `GET /chat/structured`：`.call().entity(Class)` 返回单个 Java 对象
-- `GET /chat/structured/list`：返回泛型列表（`ParameterizedTypeReference`）
+详细的学习路线与进度见 [docs/SpringAI学习计划.md](docs/SpringAI学习计划.md)。
 
 ## 快速开始
 
-### 1. 环境
-
-- JDK 21、Maven（或使用仓库自带 `mvnw`）、Node.js 20+
-
-### 2. 配置密钥
-
-项目不保存任何明文密钥，启动前设置环境变量（IDEA 运行配置或系统环境变量）：
-
-```bash
-DEEPSEEK_API_KEY=你的密钥
-```
-
-### 3. 启动后端
-
-```bash
-./mvnw spring-boot:run        # Windows: mvnw.cmd spring-boot:run
-```
-
-接口文档：<http://localhost:8080/swagger-ui/index.html>
-
-### 4. 启动前端
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-前端开发服务器会把 `/chat` 代理到 `localhost:8080`。
-
-## 配置说明
-
-`src/main/resources/application.properties` 关键项：
-
-| 配置 | 说明 |
-|---|---|
-| `spring.ai.openai.api-key=${DEEPSEEK_API_KEY}` | 密钥走环境变量 |
-| `spring.ai.openai.base-url=https://api.deepseek.com` | 用 OpenAI 协议接 DeepSeek |
-| `spring.ai.openai.chat.options.model` | 模型名，以 DeepSeek 控制台/报错提示为准 |
-| `spring.ai.openai.chat.options.temperature` | 全局默认随机性 |
-| `spring.ai.openai.chat.max-retries` | OpenAI SDK 自带重试次数 |
-
-## 项目结构
-
-```
-├── src/main/java/com/xiaofei/aiknowledge/controller   # 各演示接口
-├── src/main/resources
-│   ├── application.properties
-│   └── prompts/                                       # .st 提示词模板
-├── frontend/                                          # React 演示页
-└── docs/SpringAI学习计划.md                            # 学习路线
-```
+1. 环境：JDK 21、Maven（或仓库自带 `mvnw`）、Node.js 20+
+2. 设置环境变量 `DEEPSEEK_API_KEY`（IDEA 运行配置或系统环境变量），项目不保存明文密钥
+3. 启动后端：`./mvnw spring-boot:run`（Windows：`mvnw.cmd spring-boot:run`）
+4. 打开接口文档：<http://localhost:8080/swagger-ui/index.html>
+5. 启动前端：`cd frontend && npm install && npm run dev`（开发服务器会把 `/chat` 代理到 `localhost:8080`）
 
 ## 已知说明
 
