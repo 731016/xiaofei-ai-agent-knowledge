@@ -5,37 +5,71 @@ import type { AttractionCard } from '../types'
 
 const { Paragraph, Text } = Typography
 
+type Mode = 'single' | 'list' | 'manual' | 'manualMap'
+
+interface ManualResult {
+  jsonSchema: string
+  format: string
+  rawResponse: string
+  parsed: AttractionCard
+}
+
+interface MapManualResult {
+  format: string
+  rawResponse: string
+  parsed: Record<string, unknown>
+}
+
 const modeOptions = [
-  { label: '单个对象', value: 'single' },
-  { label: '对象列表（泛型）', value: 'list' },
+  { label: '单个对象（entity）', value: 'single' },
+  { label: '对象列表（entity，泛型）', value: 'list' },
+  { label: '手写 BeanOutputConverter', value: 'manual' },
+  { label: '手写 MapOutputConverter', value: 'manualMap' },
 ]
 
 export default function StructuredOutputDemo() {
   const navigate = useNavigate()
   const [message, setMessage] = useState('介绍一个适合周末去的景点')
-  const [mode, setMode] = useState<'single' | 'list'>('single')
+  const [mode, setMode] = useState<Mode>('single')
   const [data, setData] = useState<AttractionCard[] | null>(null)
+  const [manual, setManual] = useState<ManualResult | null>(null)
+  const [mapManual, setMapManual] = useState<MapManualResult | null>(null)
   const [ms, setMs] = useState<number | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
   const run = () => {
     setData(null)
+    setManual(null)
+    setMapManual(null)
     setError('')
     setMs(null)
     setLoading(true)
     const t0 = performance.now()
-    const path = mode === 'single' ? '/chat/structured' : '/chat/structured/list'
-    fetch(`${path}?message=${encodeURIComponent(message)}`)
+    const paths: Record<Mode, string> = {
+      single: '/chat/structured',
+      list: '/chat/structured/list',
+      manual: '/chat/structured/manual',
+      manualMap: '/chat/structured/manual/map',
+    }
+    fetch(`${paths[mode]}?message=${encodeURIComponent(message)}`)
       .then(async (r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`)
         const json = await r.json()
-        setData(Array.isArray(json) ? json : [json])
+        if (mode === 'single' || mode === 'list') {
+          setData(Array.isArray(json) ? json : [json])
+        } else if (mode === 'manual') {
+          setManual(json)
+        } else {
+          setMapManual(json)
+        }
         setMs(Math.round(performance.now() - t0))
       })
       .catch((e) => setError('请求失败：' + e))
       .finally(() => setLoading(false))
   }
+
+  const cards = data ?? (manual ? [manual.parsed] : null)
 
   return (
     <div>
@@ -54,16 +88,18 @@ export default function StructuredOutputDemo() {
         description={
           <>
             <Text code>.call().entity(AttractionCard.class)</Text> 内部：把类转成 JSON Schema 追加到提示词末尾
-            → 模型返回 JSON → 自动反序列化成 Java 对象。等价于手写 JSON 模板的自动化版本。
-            列表接口用 <Text code>ParameterizedTypeReference</Text> 解决泛型擦除。
-            字段上的 <Text code>@JsonPropertyDescription</Text> 会写进 Schema，帮助模型正确填值。
+            → 模型返回 JSON → 自动反序列化成 Java 对象。选「手写 BeanOutputConverter」可以把这三步摊开看：
+            <Text code>getJsonSchema()</Text> 生成 Schema、<Text code>getFormat()</Text> 拼进提示词、
+            <Text code>convert(raw)</Text> 手动反序列化。字段上的 <Text code>@JsonPropertyDescription</Text>
+            会写进 Schema，帮助模型正确填值。
           </>
         }
       />
 
       <Paragraph type="secondary">
-        目标结构（后端 <Text code>AttractionCard</Text> record）：<Text code>name / city / summary / tags / score</Text>
-        ，接口 <Text code>GET /chat/structured</Text>（单对象）与 <Text code>GET /chat/structured/list</Text>（列表）。
+        目标结构（后端 <Text code>AttractionCard</Text> record）：<Text code>name / city / summary / tags / score</Text>。
+        对照关系：<Text code>entity()</Text> 自动版 vs <Text code>BeanOutputConverter</Text> 手写版；
+        <Text code>MapOutputConverter</Text> 则不需要 Java 类，动态结构直接落到 <Text code>Map</Text>。
       </Paragraph>
 
       <Space.Compact style={{ width: '100%', margin: '16px 0' }}>
@@ -78,10 +114,22 @@ export default function StructuredOutputDemo() {
 
       <Statistic title="完整返回耗时" value={loading ? '请求中…' : (ms ?? '-')} suffix={ms !== null ? 'ms' : ''} />
 
-      {data && (
+      {manual && (
+        <Card title="① 生成的 JSON Schema（converter.getJsonSchema()，也打印在后端日志里）" style={{ marginTop: 16 }}>
+          <pre style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{manual.jsonSchema}</pre>
+        </Card>
+      )}
+
+      {manual && (
+        <Card title="② 拼进提示词末尾的格式说明（converter.getFormat()）" style={{ marginTop: 16 }}>
+          <pre style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{manual.format}</pre>
+        </Card>
+      )}
+
+      {cards && (
         <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
-          {data.map((card, i) => (
-            <Col span={data.length > 1 ? 12 : 24} key={i}>
+          {cards.map((card, i) => (
+            <Col span={cards.length > 1 ? 12 : 24} key={i}>
               <Card
                 title={card.name || '(未命名)'}
                 extra={<Tag color="blue">{card.city || '未知城市'}</Tag>}
@@ -107,9 +155,39 @@ export default function StructuredOutputDemo() {
         </Row>
       )}
 
-      {data && (
+      {manual && (
+        <Card title="③ 模型原始返回（convert 之前的纯文本）" style={{ marginTop: 16 }}>
+          <pre style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{manual.rawResponse}</pre>
+        </Card>
+      )}
+
+      {manual && (
+        <Card title="④ convert(raw) 之后的 Java 对象（序列化回 JSON）" style={{ marginTop: 16 }}>
+          <pre style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{JSON.stringify(manual.parsed, null, 2)}</pre>
+        </Card>
+      )}
+
+      {data && !manual && (
         <Card title="原始 JSON（即 Java 对象序列化后的结果）" style={{ marginTop: 16 }}>
           <pre style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{JSON.stringify(data.length === 1 && mode === 'single' ? data[0] : data, null, 2)}</pre>
+        </Card>
+      )}
+
+      {mapManual && (
+        <Card title="MapOutputConverter 的格式说明（getFormat()，没有 schema）" style={{ marginTop: 16 }}>
+          <pre style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{mapManual.format}</pre>
+        </Card>
+      )}
+
+      {mapManual && (
+        <Card title="模型原始返回（convert 之前）" style={{ marginTop: 16 }}>
+          <pre style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{mapManual.rawResponse}</pre>
+        </Card>
+      )}
+
+      {mapManual && (
+        <Card title="convert(raw) 之后的 Map<String,Object>" style={{ marginTop: 16 }}>
+          <pre style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{JSON.stringify(mapManual.parsed, null, 2)}</pre>
         </Card>
       )}
     </div>
